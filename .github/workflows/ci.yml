@@ -136,12 +136,42 @@ jobs:
       - name: playback_test
         if: ${{ !cancelled() }}
         run: flutter test -d macos --reporter expanded integration_test/playback_test.dart
-      - name: Upload fixture logs
+      - name: Summarize app crash reports
+        if: failure()
+        run: |
+          mkdir -p "$FIXTURES/crashes"
+          find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports \
+            -name 'IPCam*' -exec cp {} "$FIXTURES/crashes/" \; 2>/dev/null || true
+          ls -la "$FIXTURES/crashes"
+          log show --style compact --last 20m --predicate 'process == "IPCam Viewer"' \
+            > "$FIXTURES/app-unified.log" 2>&1 || true
+          grep -iE 'error|fault|crash|abort|mpv|audio|metal|sandbox|deny' "$FIXTURES/app-unified.log" | tail -80 || true
+          for f in "$FIXTURES"/crashes/*.ips; do
+            [ -e "$f" ] || continue
+            echo "=== $f"
+            python3 -I - "$f" <<'EOF'
+          import json, sys
+          text = open(sys.argv[1]).read()
+          body = json.loads(text[text.index('\n') + 1:])
+          print('exception:', body.get('exception'))
+          print('termination:', body.get('termination'))
+          images = body.get('usedImages', [])
+          for t in body.get('threads', []):
+              if not t.get('triggered'):
+                  continue
+              for fr in t.get('frames', [])[:30]:
+                  img = images[fr['imageIndex']].get('name', '?') if 'imageIndex' in fr else '?'
+                  print(f"  {img:32} {fr.get('symbol', hex(fr.get('imageOffset', 0)))}")
+          EOF
+          done
+      - name: Upload fixture logs and crash reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fixture-logs
-          path: ${{ runner.temp }}/fixtures/*.log
+          path: |
+            ${{ runner.temp }}/fixtures/*.log
+            ${{ runner.temp }}/fixtures/crashes/
           retention-days: 7
 
       - name: Release build
