@@ -31,7 +31,23 @@ flutter run -d macos --release
 - Tapo C250 真機：macOS 新增攝影機介面只輸入 IP 即能找到並填入 `:2020/onvif/device_service`；指定埠、多主機掃描流程（只含該相機和本機回環）也通過。無帳密時，`GetCapabilities` 成功，`GetProfiles` 回 `ter:NotAuthorized`，兩條 RTSP 串流回 `401`。這確認服務可達，未驗證該真機登入或實際影格。
 - macOS 原生整合測試通過：一路 H.264 RTSP（320×240、10 fps）從預覽加入清單，預覽與監看牆均收到影格，並切換 9／16 格。未驗證 9／16 路同時解碼或長時間穩定度。
 - 加密儲存：Release App 內含 `sqlcipher.framework`。沙盒內整合測試確認 SQLCipher 可用、資料夾位於 App 容器；聲音整合測試確認播放器拿到的是記憶體中組好帳密的網址，而清單中的網址不含帳密。真機 App 首次啟動時，舊鑰匙圈清單搬移到加密 `cameras.db`：檔頭不是 `SQLite format 3`，系統 `sqlite3` 回報 `file is not a database`，舊項目已刪除、新金鑰項目存在（只查屬性，未讀取密碼）。重新啟動後，App 從加密資料庫載入清單，以組好的帳密對 C250 建立 RTSP 連線並持續收到影像資料；重新開啟不會改動資料庫檔。使用者目視確認搬移後畫面正常、清單完整。Windows／Linux 的路徑規則有單元測試，但金鑰庫與建置未在該系統上驗證。
-- 尚未執行 `playback_test.dart`（本機未安裝 `mediamtx`）。
+- `playback_test.dart` 已在本機（下載 mediamtx v1.21.4 並核對 sha256）與 CI 上通過。
+
+## GitHub Actions CI
+
+`.github/workflows/ci.yml` 在推送到 `main`、PR 及手動觸發時執行，全部使用 GitHub 提供的虛擬機，不連區網、不接真機：
+
+| Job | 內容 |
+|---|---|
+| Unit tests (ubuntu-latest) | `flutter analyze`、36 個單元／介面測試 |
+| Unit tests (windows-latest) | 36 個單元／介面測試（Windows 會把測試符號連結取出成純文字檔，先複製成實際資料夾） |
+| macOS unit, integration and release build | 單元測試；在 127.0.0.1 上啟動 HTTP 測試影片與 mediamtx RTSP 測試畫面，跑三個整合測試；建置 Release、確認含 `sqlcipher.framework`，上傳 `IPCamViewer-macos.zip`（保存 14 天，未公證，下載後 Gatekeeper 會阻擋） |
+
+- 三個平台每次都會從 GitHub 下載對應的預編 SQLCipher，Linux 與 Windows 版能在該系統上開啟並通過加密儲存測試。這驗證了程式庫與加密，但 DPAPI／Secret Service 的實際金鑰儲存仍未驗證（測試用假金鑰庫）。
+- macOS 的工作合併成一個 job：GitHub 的 Apple Silicon 虛擬機數量有限，分開排隊時曾等候 15 分鐘仍未取得虛擬機而被取消。
+- 虛擬機沒有硬體加速的 OpenGL，media_kit 的硬體貼圖路徑會讓 App 當掉（`OpenGLHelpers.createPixelFormat` 強制解包 nil）。CI 以 `--dart-define=SOFTWARE_VIDEO=true` 建置整合測試，改用軟體貼圖；一般建置不受影響。因此 CI 驗證的是播放、音量與介面流程，不涵蓋硬體貼圖路徑，硬體路徑仍以本機測試為準。
+- 測試失敗時，CI 會在記錄中印出 App 的當機報告摘要與系統記錄，並上傳成 `fixture-logs`。
+- 下載預編 SQLCipher 偶爾會遇到 GitHub 端的暫時錯誤（曾見 `618 jwt:expired`），重跑失敗的 job 即可。
 - ONVIF 探索使用預設 IPv4 多播介面；串流查詢支援 Media1、匿名與 WS-Security UsernameToken Digest。僅有 Media2、要求 HTTP Digest、使用不同服務主機或時鐘偏差過大的相機，請先改用手動 RTSP。
 
 ## 可重跑的檢查

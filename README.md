@@ -1,5 +1,7 @@
 # IPCam Viewer · macOS 驗證版
 
+[![CI](https://github.com/jeff1121/IpCamViewer/actions/workflows/ci.yml/badge.svg)](https://github.com/jeff1121/IpCamViewer/actions/workflows/ci.yml)
+
 此階段只建置 macOS Apple Silicon 原生桌面程式。Flutter 共用層提供觀看清單與監看牆；無需雲端服務，不提供 Web 或手機安裝檔。
 
 | 目錄 | 用途 |
