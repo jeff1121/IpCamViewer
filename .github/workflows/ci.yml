@@ -129,13 +129,13 @@ jobs:
       # device-run failure easier to place than the default "github" format.
       - name: encrypted_store_test
         if: ${{ !cancelled() }}
-        run: flutter test -d macos --reporter expanded integration_test/encrypted_store_test.dart
+        run: flutter test -d macos --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
       - name: focused_audio_test
         if: ${{ !cancelled() }}
-        run: flutter test -d macos --reporter expanded integration_test/focused_audio_test.dart
+        run: flutter test -d macos --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
       - name: playback_test
         if: ${{ !cancelled() }}
-        run: flutter test -d macos --reporter expanded integration_test/playback_test.dart
+        run: flutter test -d macos --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
       - name: Summarize app crash reports
         if: failure()
         run: |
