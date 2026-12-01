@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -50,10 +50,12 @@ jobs:
         run: flutter analyze
       - run: flutter test
 
-  macos-integration:
-    name: macOS integration tests
+  # Hosted macOS arm64 runners are scarce, so all macOS work shares one job
+  # instead of queueing several.
+  macos:
+    name: macOS unit, integration and release build
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MEDIAMTX_VERSION: v1.21.4
     defaults:
@@ -66,6 +68,10 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      - run: flutter pub get
+      - name: Unit tests
+        run: flutter test
+
       - name: Install ffmpeg
         run: |
           echo "FIXTURES=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
@@ -119,15 +125,17 @@ jobs:
             > "$FIXTURES/publisher.log" 2>&1 &
           sleep 3
           pgrep -f 'rtsp://127.0.0.1:18554/test' >/dev/null || { cat "$FIXTURES"/*.log; exit 1; }
-      - run: flutter pub get
+      # "expanded" prints each test's start and running count, which makes a
+      # device-run failure easier to place than the default "github" format.
       - name: encrypted_store_test
-        run: flutter test -d macos integration_test/encrypted_store_test.dart
+        if: ${{ !cancelled() }}
+        run: flutter test -d macos --reporter expanded integration_test/encrypted_store_test.dart
       - name: focused_audio_test
         if: ${{ !cancelled() }}
-        run: flutter test -d macos integration_test/focused_audio_test.dart
+        run: flutter test -d macos --reporter expanded integration_test/focused_audio_test.dart
       - name: playback_test
         if: ${{ !cancelled() }}
-        run: flutter test -d macos integration_test/playback_test.dart
+        run: flutter test -d macos --reporter expanded integration_test/playback_test.dart
       - name: Upload fixture logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -136,22 +144,9 @@ jobs:
           path: ${{ runner.temp }}/fixtures/*.log
           retention-days: 7
 
-  macos-release:
-    name: macOS release build
-    runs-on: macos-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: src
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get
-      - run: flutter build macos --release
+      - name: Release build
+        if: ${{ !cancelled() }}
+        run: flutter build macos --release
       - name: Check bundle and package it
         run: |
           app="build/macos/Build/Products/Release/IPCam Viewer.app"
