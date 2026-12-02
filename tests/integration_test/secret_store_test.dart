@@ -33,12 +33,33 @@ Future<String> _linuxItem() async {
   return r.exitCode == 0 ? '${r.stdout}' : '';
 }
 
-/// Windows: the encrypted value file. Its folder comes from CompanyName and
-/// ProductName in windows/runner/Runner.rc.
+/// Windows: flutter_secure_storage keeps every value in one JSON file in the
+/// app support folder, `%APPDATA%\CompanyName\ProductName` from
+/// windows/runner/Runner.rc, encrypted with DPAPI for the current user.
 File _windowsFile() => File(
   '${Platform.environment['APPDATA']}\\org.localviewer\\IPCam Viewer\\'
-  '${CameraStore.databaseKey}.secure',
+  'flutter_secure_storage.dat',
 );
+
+/// The file decrypted by Windows' own DPAPI (not the plugin), as this user.
+Future<String> _windowsUnprotect(File file) async {
+  final r = await Process.run(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      r'Add-Type -AssemblyName System.Security; '
+          r'$b = [IO.File]::ReadAllBytes($env:SECRET_FILE); '
+          r'$p = [Security.Cryptography.ProtectedData]::Unprotect('
+          r'$b, $null, "CurrentUser"); '
+          r'[Text.Encoding]::UTF8.GetString($p)',
+    ],
+    environment: {'SECRET_FILE': file.path},
+  );
+  expect(r.exitCode, 0, reason: 'DPAPI Unprotect failed: ${r.stderr}');
+  return '${r.stdout}';
+}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -89,10 +110,9 @@ void main() {
       } else if (Platform.isWindows) {
         final file = _windowsFile();
         expect(file.existsSync(), isTrue, reason: file.path);
-        // AES-GCM ciphertext: the key is not in the file in clear.
+        // DPAPI ciphertext on disk; only this user's DPAPI recovers the key.
         expect(latin1.decode(file.readAsBytesSync()).contains(key!), isFalse);
-        final creds = await Process.run('cmdkey', ['/list']);
-        expect('${creds.stdout}', contains('key_ip_cam_viewer_'));
+        expect(await _windowsUnprotect(file), contains(key));
       }
 
       await _secrets.delete(CameraStore.databaseKey);
@@ -100,7 +120,8 @@ void main() {
       if (Platform.isLinux) {
         expect(await _linuxItem(), isNot(contains(key)));
       } else if (Platform.isWindows) {
-        expect(_windowsFile().existsSync(), isFalse);
+        // The plugin rewrites the file without the entry.
+        expect(await _windowsUnprotect(_windowsFile()), isNot(contains(key)));
       }
     },
     skip: _enabled

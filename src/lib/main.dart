@@ -118,7 +118,7 @@ class _WatchPageState extends State<WatchPage> {
         title: '無法開啟加密觀看清單',
         detail:
             '觀看清單以 SQLCipher 加密存放在本機使用者資料夾，金鑰在系統憑證庫'
-            '（macOS 鑰匙圈、Windows 認證管理員、Linux 金鑰圈）。'
+            '（macOS 鑰匙圈、Windows 帳戶 DPAPI 加密檔、Linux 金鑰圈）。'
             '請確認已登入並解鎖後重試；App 不會覆寫或改存成未加密檔案。',
         action: TextButton(onPressed: load, child: const Text('重試')),
       );

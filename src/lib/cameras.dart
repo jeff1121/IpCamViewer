@@ -90,10 +90,9 @@ String? sqlcipherVersion() {
 }
 
 /// OS credential store for the current user. macOS: the login Keychain.
-/// Windows: an AES-GCM `.secure` file under
-/// `%APPDATA%\<CompanyName>\<ProductName>` whose key is held in Credential
-/// Manager. Linux: one
-/// Secret Service item labelled with the GTK application ID.
+/// Windows: a JSON file in the app support folder encrypted with DPAPI for
+/// the current user. Linux: one Secret Service item labelled with the GTK
+/// application ID.
 class SecretStore {
   const SecretStore();
   static const _storage = FlutterSecureStorage(

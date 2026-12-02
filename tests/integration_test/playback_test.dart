@@ -6,6 +6,8 @@ import 'package:ip_cam_viewer/main.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'media_kit_fresh_process.dart';
+
 class _TemporaryList extends CameraStore {
   List<Camera> entries = [];
   @override
@@ -18,6 +20,7 @@ class _TemporaryList extends CameraStore {
 // LAN, system Keychain or a real camera. See docs/verification.md.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  forgetStaleMediaKitHandles();
   testWidgets('preview renders an RTSP frame; save and render in the wall', (
     tester,
   ) async {

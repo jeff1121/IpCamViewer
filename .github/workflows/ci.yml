@@ -58,15 +58,19 @@ jobs:
       # like a desktop login. secret_store_test writes a key into it.
       - name: encrypted_store_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
       - name: secret_store_test (real Secret Service)
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true --dart-define=REAL_SECRET_STORE=true integration_test/secret_store_test.dart
       - name: focused_audio_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
       - name: playback_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
       - name: Upload fixture logs
         if: failure()
@@ -82,6 +86,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: flutter build linux --release
       - name: Check, start and package the bundle
+        if: ${{ !cancelled() }}
         run: |
           bundle=build/linux/x64/release/bundle
           ls -la "$bundle" "$bundle/lib"
@@ -98,6 +103,7 @@ jobs:
           tar -C "$(dirname "$bundle")" -czf "$RUNNER_TEMP/IPCamViewer-linux-x64.tar.gz" \
             --transform 's,^bundle,IPCamViewer,' bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           path: ${{ runner.temp }}/IPCamViewer-linux-x64.tar.gz
           archive: false
@@ -142,15 +148,19 @@ jobs:
         run: python -I ../.github/scripts/fixtures.py "$RUNNER_TEMP/fixtures"
       - name: encrypted_store_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
-      - name: secret_store_test (real Credential Manager)
+      - name: secret_store_test (real DPAPI store)
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true --dart-define=REAL_SECRET_STORE=true integration_test/secret_store_test.dart
       - name: focused_audio_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
       - name: playback_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
       - name: Upload fixture logs
         if: failure()
@@ -164,6 +174,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: flutter build windows --release
       - name: Check, start and package the app
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -184,6 +195,7 @@ jobs:
           Stop-Process $p
           Compress-Archive -Path "$dir\*" -DestinationPath "$env:RUNNER_TEMP\IPCamViewer-windows-x64.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           path: ${{ runner.temp }}/IPCamViewer-windows-x64.zip
           archive: false
@@ -229,12 +241,15 @@ jobs:
       # device-run failure easier to place than the default "github" format.
       - name: encrypted_store_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d macos --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
       - name: focused_audio_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d macos --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
       - name: playback_test
         if: ${{ !cancelled() }}
+        timeout-minutes: 15
         run: flutter test -d macos --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
       - name: Summarize app crash reports
         if: failure()
@@ -278,12 +293,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: flutter build macos --release
       - name: Check bundle and package it
+        if: ${{ !cancelled() }}
         run: |
           app="build/macos/Build/Products/Release/IPCam Viewer.app"
           test -d "$app/Contents/Frameworks/sqlcipher.framework"
           lipo -archs "$app/Contents/MacOS/IPCam Viewer"
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/IPCamViewer-macos.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           path: ${{ runner.temp }}/IPCamViewer-macos.zip
           archive: false

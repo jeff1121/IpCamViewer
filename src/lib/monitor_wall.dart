@@ -379,6 +379,12 @@ class _FeedState extends State<_Feed> {
 
   Future<void> _open(Player player, VideoController video, Uri uri) async {
     try {
+      // Without a usable sound device (a PC with no speakers, a hosted CI
+      // VM) mpv reports an error that would take the picture down with it;
+      // play the video silently instead.
+      if (player.platform case final NativePlayer native) {
+        await native.setProperty('audio-fallback-to-null', 'yes');
+      }
       // open() returning does not mean a network camera has delivered video.
       await Future.wait([
         video.waitUntilFirstFrameRendered,

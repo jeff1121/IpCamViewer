@@ -7,6 +7,8 @@ import 'package:ip_cam_viewer/theme.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'media_kit_fresh_process.dart';
+
 // Local synthetic H.264 fixtures: audio.mp4 has a silent AAC track;
 // video.mp4 has no audio track. Setup: docs/verification.md.
 final audio = Uri.parse('http://127.0.0.1:18555/audio.mp4');
@@ -26,6 +28,7 @@ Future<void> until(
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  forgetStaleMediaKitHandles();
   testWidgets('explicit focus enables just that feed; returning silences it', (
     tester,
   ) async {
