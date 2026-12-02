@@ -168,6 +168,17 @@ flutter test -d macos integration_test/playback_test.dart
 
 版本號採用[語意化版本](https://semver.org/lang/zh-TW/)。在 0.x 階段，次版本可能改變行為或儲存格式。每個版本列出與前一版的差異，新版放在最上面。英文版內容見 [README.md](README.md#release-notes)。
 
+發布新版的步驟：
+1. 在這裡和 `README.md` 加上該版的版本紀錄，修改 `src/pubspec.yaml` 的 `version:`，合併到 `main`。
+2. 在該 commit 推送標籤 `vX.Y.Z`。
+
+接著[發布流程](.github/workflows/release.yml)會：
+- 確認標籤與 App 版本一致，且兩份 README 都有該版紀錄；
+- 在三個平台建置並測試；
+- 建立 GitHub Release，附上安裝檔、`SHA256SUMS.txt` 與版本紀錄。
+
+標籤帶後綴（如 `v0.2.0-beta.1`）時會標為預先發行版。
+
 ### v0.1.0 — 第一個公開版本
 
 **與先前未公開的 macOS 試行版相比：**

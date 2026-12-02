@@ -170,6 +170,17 @@ Most design and verification documents are currently in Traditional Chinese. Tra
 
 Versions follow [Semantic Versioning](https://semver.org/). While the version is 0.x, minor versions may change behavior or storage. Each release lists its changes against the previous release, newest first. The same notes appear in [README.zh-TW.md](README.zh-TW.md#版本紀錄).
 
+To publish a release:
+1. Add its notes here and in `README.zh-TW.md`, set `version:` in `src/pubspec.yaml`, and merge to `main`.
+2. Push a tag `vX.Y.Z` on that commit.
+
+The [release workflow](.github/workflows/release.yml) then:
+- checks that the tag matches the app version and that both READMEs have notes for it;
+- builds and tests all three platforms;
+- publishes the GitHub release with the packages, `SHA256SUMS.txt` and these notes.
+
+A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release.
+
 ### v0.1.0 — first public release
 
 **Changes from the earlier, unreleased macOS pilot:**
