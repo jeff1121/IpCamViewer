@@ -195,6 +195,7 @@ flutter test -d macos integration_test/playback_test.dart
 - **播放修正**
   - 硬體解碼器不可用、mpv 改用軟體解碼時，不再把串流誤判為「無法播放」。這個問題在 Windows 上發現。
   - 電腦沒有音訊輸出裝置時，照常播放影像。
+  - Linux：沒有執行 PipeWire 服務時（只用 PulseAudio 的桌面，或完全沒有音訊服務），改用 PulseAudio 或 ALSA 輸出聲音。否則同時啟動多路攝影機時，libpipewire 內部可能卡住，導致 App 凍結。
 - **CI：** 每個 PR 都由 GitHub Actions 在三個平台上建置並測試，並上傳未簽章的安裝檔。
 
 **已知問題：**

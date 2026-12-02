@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -28,6 +29,30 @@ bool endsPlayback(PlayerLog log) =>
       'ffmpeg' => log.text.startsWith('tcp:'),
       _ => false,
     };
+
+/// The audio outputs mpv may use on Linux, or null to keep mpv's own choice.
+///
+/// mpv tries PipeWire first. With no PipeWire server running (a PulseAudio-only
+/// desktop, or a VM with no sound server at all) that try fails, and cleaning
+/// up after it sometimes hangs inside libpipewire (`pw_thread_loop_stop`) while
+/// several players start at once, freezing the app. So PipeWire is left out
+/// unless its socket is where libpipewire looks for it: `$PIPEWIRE_RUNTIME_DIR`,
+/// `$XDG_RUNTIME_DIR` or `$USERPROFILE`, then `/run/pipewire`.
+String? linuxAudioOutputs(
+  Map<String, String> environment,
+  bool Function(String path) exists,
+) {
+  if (environment.containsKey('PIPEWIRE_REMOTE')) return null;
+  final userDir =
+      environment['PIPEWIRE_RUNTIME_DIR'] ??
+      environment['XDG_RUNTIME_DIR'] ??
+      environment['USERPROFILE'];
+  final sockets = [
+    if (userDir != null) '$userDir/pipewire-0',
+    '/run/pipewire/pipewire-0',
+  ];
+  return sockets.any(exists) ? null : 'pulse,alsa';
+}
 
 /// A paged camera wall. Camera IDs must be stable and unique; names are
 /// user-facing labels, not addresses. Fullscreen belongs to the OS window.
@@ -401,6 +426,15 @@ class _FeedState extends State<_Feed> {
       // play the video silently instead.
       if (player.platform case final NativePlayer native) {
         await native.setProperty('audio-fallback-to-null', 'yes');
+        if (Platform.isLinux) {
+          final outputs = linuxAudioOutputs(
+            Platform.environment,
+            (path) =>
+                FileSystemEntity.typeSync(path) !=
+                FileSystemEntityType.notFound,
+          );
+          if (outputs != null) await native.setProperty('ao', outputs);
+        }
       }
       // open() returning does not mean a network camera has delivered video.
       await Future.wait([
