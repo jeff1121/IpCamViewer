@@ -177,7 +177,7 @@ flutter test -d macos integration_test/playback_test.dart
 - 在三個平台建置並測試；
 - 建立 GitHub Release，附上安裝檔、`SHA256SUMS.txt` 與版本紀錄。
 
-標籤帶後綴（如 `v0.2.0-beta.1`）時會標為預先發行版。
+標籤帶後綴（如 `v0.2.0-beta.1`）時會標為預先發行版。想先演練而不發布，可手動執行（Actions → Release → Run workflow），會跑完發布以外的所有步驟。
 
 ### v0.1.0 — 第一個公開版本
 

@@ -179,7 +179,7 @@ The [release workflow](.github/workflows/release.yml) then:
 - builds and tests all three platforms;
 - publishes the GitHub release with the packages, `SHA256SUMS.txt` and these notes.
 
-A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release.
+A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release. To rehearse a release without publishing, run the workflow by hand (Actions → Release → Run workflow); it runs every step except the publish.
 
 ### v0.1.0 — first public release
 

@@ -3,8 +3,9 @@ name: Release
 # Pushing a tag vX.Y.Z builds and tests all three platforms with ci.yml, then
 # publishes a GitHub release with the packages and the vX.Y.Z notes from both
 # READMEs. A tag with a suffix (v0.2.0-beta.1) becomes a pre-release.
-# A pull request that changes this file runs everything except the publish
-# step, using the version in src/pubspec.yaml.
+# A pull request that changes this file, or a manual run (Actions tab → Release
+# → Run workflow), runs everything except the publish step, using the version
+# in src/pubspec.yaml.
 on:
   push:
     tags: ['v*']
@@ -12,6 +13,7 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/scripts/release-notes.sh
+  workflow_dispatch:
 
 permissions:
   contents: read
