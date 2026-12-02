@@ -29,13 +29,14 @@ Windows 與 Linux 需要的系統套件見 [README](../README.md)。
 ## 此次驗證結果
 
 - Apple Silicon（arm64）上以 Flutter 3.47.0 完成 Release 建置；產物為包含 arm64 的 Universal macOS App。播放器外掛目前透過 CocoaPods 整合，建置有外掛警告但成功產出。
-- `flutter analyze` 無問題，40 個單元／介面測試通過（含 12 個加密儲存測試，使用暫存資料夾與記憶體假金鑰庫，不碰真鑰匙圈）。回歸測試涵蓋不接受分塊傳輸的攝影機（含非 ASCII 帳號的預覽請求），以及第一個埠逾時、後面的埠才提供 ONVIF 的情境。
+- `flutter analyze` 無問題，44 個單元／介面測試通過（含 12 個加密儲存測試，使用暫存資料夾與記憶體假金鑰庫，不碰真鑰匙圈）。回歸測試涵蓋不接受分塊傳輸的攝影機（含非 ASCII 帳號的預覽請求），以及第一個埠逾時、後面的埠才提供 ONVIF 的情境。
 - Tapo C250 真機：macOS 新增攝影機介面只輸入 IP 即能找到並填入 `:2020/onvif/device_service`；指定埠、多主機掃描流程（只含該相機和本機回環）也通過。無帳密時，`GetCapabilities` 成功，`GetProfiles` 回 `ter:NotAuthorized`，兩條 RTSP 串流回 `401`。這確認服務可達，未驗證該真機登入或實際影格。
 - macOS 原生整合測試通過：一路 H.264 RTSP（320×240、10 fps）從預覽加入清單，預覽與監看牆均收到影格，並切換 9／16 格。未驗證 9／16 路同時解碼或長時間穩定度。
 - 加密儲存：Release App 內含 `sqlcipher.framework`。沙盒內整合測試確認 SQLCipher 可用、資料夾位於 App 容器；聲音整合測試確認播放器拿到的是記憶體中組好帳密的網址，而清單中的網址不含帳密。真機 App 首次啟動時，舊鑰匙圈清單搬移到加密 `cameras.db`：檔頭不是 `SQLite format 3`，系統 `sqlite3` 回報 `file is not a database`，舊項目已刪除、新金鑰項目存在（只查屬性，未讀取密碼）。重新啟動後，App 從加密資料庫載入清單，以組好的帳密對 C250 建立 RTSP 連線並持續收到影像資料；重新開啟不會改動資料庫檔。使用者目視確認搬移後畫面正常、清單完整。
 - `playback_test.dart` 已在本機（下載 mediamtx v1.21.4 並核對 sha256）與 CI 上通過。
 - Windows（x64）與 Linux（x64）：只在 GitHub Actions 的虛擬機上驗證（見下節），未在實體電腦或真機攝影機上測試。三個平台的單元測試、加密儲存、真實金鑰庫（Windows DPAPI、Linux Secret Service）、放大聲音與 RTSP 播放整合測試全部通過；Release 版能啟動並顯示主畫面（CI 截圖已人工檢視，中文正常顯示）。Windows 與 Linux 的整合測試走與 Release 相同的硬體貼圖路徑（Windows 為 ANGLE，Linux 為 Mesa OpenGL 軟體實作）。
 - 跨平台時修正的問題：mpv 在沒有可用硬體解碼器的 Windows 電腦上，嘗試硬體解碼失敗後會記錄 `vd: Failed to allocate AVHWDeviceContext` 並改用軟體解碼；media_kit 會把它當成播放錯誤回報，舊版因此把仍可播放的串流標成「無法播放串流」。現在只有開啟／讀取串流失敗（`file`、`stream`、`cplayer`、`ffmpeg tcp:`）才結束播放，解碼器訊息不算；真正無法解碼時由 15 秒無影格逾時處理。找不到 HTTP 檔、RTSP 路徑不存在、連線被拒仍在 0.1 秒內判定失敗（macOS 本機實測）。電腦沒有音訊輸出裝置時也照常播放影像。
+- Linux 沒有 PipeWire 服務時偶發凍結（已修正）：GitHub 的 Linux 虛擬機沒有任何音訊服務。mpv 先嘗試 PipeWire，失敗後的清理在 libpipewire 1.6.2 的 `pw_thread_loop_stop` 偶爾永遠等待；App 主執行緒對同一個播放器的呼叫（`mpv_hook_add`）因此卡住，整個 App 凍結（CI 看門狗的 gdb 堆疊）。用 libmpv 寫的小程式在 Ubuntu 26.04 容器（無音訊服務）重現：每個行程同時開 16 個播放器，`ao=pipewire` 時 36 個行程有 14 個卡住（以 gdb 抓到的 13 個都停在 `pw_thread_loop_stop`），`ao=pulse,alsa` 時 0 個。現在 Linux 版只有在 libpipewire 找得到 PipeWire socket（`$PIPEWIRE_RUNTIME_DIR`、`$XDG_RUNTIME_DIR` 或 `$USERPROFILE` 下的 `pipewire-0`，或 `/run/pipewire/pipewire-0`，或設定了 `PIPEWIRE_REMOTE`）時才讓 mpv 自行選擇輸出，否則只用 `pulse,alsa`。有 PipeWire 的一般桌面行為不變。重現程式未收進專案。
 - Linux 的中文介面需要系統安裝 CJK 字型，否則顯示成方塊（CI 第一次截圖即如此；已列入 README 的執行需求）。Linux App 圖示尚未設定。
 
 ## GitHub Actions CI
@@ -44,13 +45,13 @@ Windows 與 Linux 需要的系統套件見 [README](../README.md)。
 
 | Job | 內容 |
 |---|---|
-| Linux unit, integration and release build（ubuntu-latest） | `flutter analyze`、40 個單元測試；Xvfb 虛擬螢幕與私有 D-Bus、已解鎖的 gnome-keyring 中跑四個整合測試（含真實 Secret Service 金鑰測試）；建置 Release、啟動截圖並上傳 `IPCamViewer-linux-x64.tar.gz` |
-| Windows unit, integration and release build（windows-latest） | 40 個單元測試、四個整合測試（含真實 DPAPI 金鑰測試）；建置 Release、啟動截圖並上傳 `IPCamViewer-windows-x64.zip`。Windows 會把測試符號連結取出成純文字檔，先複製成實際資料夾 |
-| macOS unit, integration and release build（macos-latest） | 40 個單元測試、三個整合測試；建置 Release、確認含 `sqlcipher.framework`，上傳 `IPCamViewer-macos.zip`（未公證，下載後 Gatekeeper 會阻擋） |
+| Linux unit, integration and release build（ubuntu-latest） | `flutter analyze`、44 個單元測試；Xvfb 虛擬螢幕與私有 D-Bus、已解鎖的 gnome-keyring 中跑四個整合測試（含真實 Secret Service 金鑰測試）；建置 Release、啟動截圖並上傳 `IPCamViewer-linux-x64.tar.gz` |
+| Windows unit, integration and release build（windows-latest） | 44 個單元測試、四個整合測試（含真實 DPAPI 金鑰測試）；建置 Release、啟動截圖並上傳 `IPCamViewer-windows-x64.zip`。Windows 會把測試符號連結取出成純文字檔，先複製成實際資料夾 |
+| macOS unit, integration and release build（macos-latest） | 44 個單元測試、三個整合測試；建置 Release、確認含 `sqlcipher.framework`，上傳 `IPCamViewer-macos.zip`（未公證，下載後 Gatekeeper 會阻擋） |
 
 - 測試素材由 `.github/scripts/fixtures.py` 在 127.0.0.1 上提供（HTTP 測試影片、mediamtx RTSP 測試畫面），不連區網、不接真機。安裝檔保存 14 天，未簽章。
 - 真實金鑰庫測試：Windows 用系統 DPAPI（PowerShell `ProtectedData.Unprotect`，不經外掛）確認金鑰檔不含明文金鑰、以目前使用者的 DPAPI 解密後含金鑰，刪除後不再含金鑰；兩個平台都確認資料庫檔與暫存檔中沒有金鑰或攝影機密碼，沒有金鑰時無法開啟資料庫；Linux 用 `secret-tool` 直接查 Secret Service 確認項目存在、刪除後消失。Linux 的金鑰圈用固定的拋棄式密碼解鎖，只用於 CI 虛擬機。
-- 每個整合測試步驟限時 15 分鐘；Linux 播放測試另有 300 秒看門狗，逾時會用 gdb 印出 App 所有原生執行緒堆疊再結束。開發期間 Linux 曾有一次卡住（修正上述播放錯誤判斷之前），之後連續 6 次以上未再出現，原因未確證。
+- 每個整合測試步驟限時 15 分鐘；Linux 播放測試另有 300 秒看門狗，逾時會用 gdb 印出 App 所有原生執行緒堆疊再結束。這個看門狗抓到過 Linux 偶發卡住，原因與修正見上節「Linux 沒有 PipeWire 服務時」。
 - macOS 的工作合併成一個 job：GitHub 的 Apple Silicon 虛擬機數量有限，分開排隊時曾等候 15 分鐘仍未取得虛擬機而被取消。
 - macOS 虛擬機沒有硬體加速的 OpenGL，media_kit 的硬體貼圖路徑會讓 App 當掉（`OpenGLHelpers.createPixelFormat` 強制解包 nil）。CI 以 `--dart-define=SOFTWARE_VIDEO=true` 建置 macOS 整合測試，改用軟體貼圖；一般建置不受影響，macOS 硬體路徑以本機測試為準。Windows 與 Linux 的整合測試不使用此設定。
 - 測試失敗時，CI 會在記錄中印出 mpv 的錯誤訊息與播放器狀態；macOS 另印出當機報告摘要，測試素材的記錄上傳成 `fixture-logs-<os>`。
