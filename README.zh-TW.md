@@ -177,7 +177,7 @@ flutter test -d macos integration_test/playback_test.dart
 - 在三個平台建置並測試；
 - 建立 GitHub Release，附上安裝檔、`SHA256SUMS.txt` 與版本紀錄。
 
-標籤帶後綴（如 `v0.2.0-beta.1`）時會標為預先發行版。
+標籤帶後綴（如 `v0.2.0-beta.1`）時會標為預先發行版。想先演練而不發布，可手動執行（Actions → Release → Run workflow），會跑完發布以外的所有步驟。
 
 ### v0.1.0 — 第一個公開版本
 
@@ -195,6 +195,7 @@ flutter test -d macos integration_test/playback_test.dart
 - **播放修正**
   - 硬體解碼器不可用、mpv 改用軟體解碼時，不再把串流誤判為「無法播放」。這個問題在 Windows 上發現。
   - 電腦沒有音訊輸出裝置時，照常播放影像。
+  - Linux：沒有執行 PipeWire 服務時（只用 PulseAudio 的桌面，或完全沒有音訊服務），同時啟動多路攝影機不再凍結。mpv 嘗試 PipeWire 時 libpipewire 可能卡住；現在這種情況會跳過 PipeWire，改用 PulseAudio 或 ALSA 輸出聲音。
 - **CI：** 每個 PR 都由 GitHub Actions 在三個平台上建置並測試，並上傳未簽章的安裝檔。
 
 **已知問題：**
