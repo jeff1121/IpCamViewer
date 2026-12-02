@@ -15,16 +15,105 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.47.0
+  MEDIAMTX_VERSION: v1.21.4
 
+# Each OS gets one job: unit tests, integration tests in the real desktop app
+# against loopback-only fixtures (.github/scripts/fixtures.py: no LAN, no real
+# camera), then a release build that is started once and uploaded.
+# Integration tests are built with SOFTWARE_VIDEO=true because the hosted VMs
+# have no GPU; see src/lib/monitor_wall.dart.
 jobs:
-  unit:
-    name: Unit tests (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  linux:
+    name: Linux unit, integration and release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build, playback, keyring and display packages
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev \
+            libmpv-dev libsecret-1-dev libsecret-tools gnome-keyring dbus \
+            xvfb libgl1-mesa-dri ffmpeg
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - name: Unit tests
+        run: flutter test
+
+      - name: Start virtual display and test fixtures
+        run: |
+          nohup Xvfb :99 -screen 0 1280x800x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          python3 -I ../.github/scripts/fixtures.py "$RUNNER_TEMP/fixtures"
+      # Every app run gets its own D-Bus session with an unlocked gnome-keyring,
+      # like a desktop login. secret_store_test writes a key into it.
+      - name: encrypted_store_test
+        if: ${{ !cancelled() }}
+        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
+      - name: secret_store_test (real Secret Service)
+        if: ${{ !cancelled() }}
+        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true --dart-define=REAL_SECRET_STORE=true integration_test/secret_store_test.dart
+      - name: focused_audio_test
+        if: ${{ !cancelled() }}
+        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
+      - name: playback_test
+        if: ${{ !cancelled() }}
+        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
+      - name: Upload fixture logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixture-logs-linux
+          path: |
+            ${{ runner.temp }}/fixtures/*.log
+            ${{ runner.temp }}/xvfb.log
+          retention-days: 7
+
+      - name: Release build
+        if: ${{ !cancelled() }}
+        run: flutter build linux --release
+      - name: Check, start and package the bundle
+        run: |
+          bundle=build/linux/x64/release/bundle
+          ls -la "$bundle" "$bundle/lib"
+          ls "$bundle/lib" | grep -i sqlcipher
+          if ldd "$bundle/ip_cam_viewer" "$bundle"/lib/*.so | grep 'not found'; then exit 1; fi
+          shot="$RUNNER_TEMP/screenshots"
+          mkdir -p "$shot"
+          ../.github/scripts/with-keyring.sh bash -c '
+            "$1/ip_cam_viewer" > "$2/app-linux.log" 2>&1 & pid=$!
+            sleep 15
+            ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1280x800 -i :99 -frames:v 1 "$2/linux.png"
+            kill -0 "$pid" || { echo "app exited early"; cat "$2/app-linux.log"; exit 1; }
+            kill "$pid"' _ "$bundle" "$shot"
+          tar -C "$(dirname "$bundle")" -czf "$RUNNER_TEMP/IPCamViewer-linux-x64.tar.gz" \
+            --transform 's,^bundle,IPCamViewer,' bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/IPCamViewer-linux-x64.tar.gz
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshot-linux
+          path: ${{ runner.temp }}/screenshots/
+          retention-days: 7
+
+  windows:
+    name: Windows unit, integration and release build
+    runs-on: windows-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: src
@@ -33,8 +122,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # src/test and src/integration_test are symlinks into tests/. Git for
       # Windows checks them out as plain text files, so copy the real folders.
-      - name: Replace test symlinks with copies (Windows)
-        if: runner.os == 'Windows'
+      - name: Replace test symlinks with copies
         run: |
           rm -rf test integration_test
           cp -r ../tests/unit test
@@ -45,10 +133,68 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - name: flutter analyze
-        if: runner.os == 'Linux'
-        run: flutter analyze
-      - run: flutter test
+      - name: Unit tests
+        run: flutter test
+
+      - name: Install ffmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Start test fixtures
+        run: python -I ../.github/scripts/fixtures.py "$RUNNER_TEMP/fixtures"
+      - name: encrypted_store_test
+        if: ${{ !cancelled() }}
+        run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
+      - name: secret_store_test (real Credential Manager)
+        if: ${{ !cancelled() }}
+        run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true --dart-define=REAL_SECRET_STORE=true integration_test/secret_store_test.dart
+      - name: focused_audio_test
+        if: ${{ !cancelled() }}
+        run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
+      - name: playback_test
+        if: ${{ !cancelled() }}
+        run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
+      - name: Upload fixture logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fixture-logs-windows
+          path: ${{ runner.temp }}/fixtures/*.log
+          retention-days: 7
+
+      - name: Release build
+        if: ${{ !cancelled() }}
+        run: flutter build windows --release
+      - name: Check, start and package the app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = 'build\windows\x64\runner\Release'
+          Get-ChildItem -Recurse $dir | Where-Object { -not $_.PSIsContainer } |
+            Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 200
+          if (-not (Get-ChildItem $dir -Filter '*sqlcipher*')) { throw 'no SQLCipher library in the bundle' }
+          $shots = "$env:RUNNER_TEMP\screenshots"
+          New-Item -ItemType Directory -Force $shots | Out-Null
+          $p = Start-Process "$dir\ip_cam_viewer.exe" -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$shots\windows.png")
+          if ($p.HasExited) { throw "app exited early with code $($p.ExitCode)" }
+          Stop-Process $p
+          Compress-Archive -Path "$dir\*" -DestinationPath "$env:RUNNER_TEMP\IPCamViewer-windows-x64.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/IPCamViewer-windows-x64.zip
+          archive: false
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshot-windows
+          path: ${{ runner.temp }}/screenshots/
+          retention-days: 7
 
   # Hosted macOS arm64 runners are scarce, so all macOS work shares one job
   # instead of queueing several.
@@ -56,8 +202,6 @@ jobs:
     name: macOS unit, integration and release build
     runs-on: macos-latest
     timeout-minutes: 60
-    env:
-      MEDIAMTX_VERSION: v1.21.4
     defaults:
       run:
         working-directory: src
@@ -79,52 +223,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_CLEANUP: 1
-      # Everything below listens on 127.0.0.1 only: no LAN, no real camera.
-      - name: Serve audio test media (for focused_audio_test)
-        run: |
-          media="$FIXTURES/media"
-          mkdir -p "$media"
-          ffmpeg -hide_banner -loglevel error -f lavfi -i 'color=c=blue:s=160x120:r=8' \
-            -f lavfi -i 'anullsrc=r=48000:cl=mono' -t 90 -c:v libx264 -pix_fmt yuv420p \
-            -c:a aac -movflags +faststart "$media/audio.mp4"
-          ffmpeg -hide_banner -loglevel error -i "$media/audio.mp4" -map 0:v:0 -c copy \
-            -movflags +faststart "$media/video.mp4"
-          nohup python3 -I -m http.server 18555 --bind 127.0.0.1 --directory "$media" \
-            > "$FIXTURES/http.log" 2>&1 &
-          for i in $(seq 30); do curl -fsI http://127.0.0.1:18555/audio.mp4 >/dev/null && exit 0; sleep 1; done
-          echo "HTTP fixture server did not start"; exit 1
-      - name: Start RTSP test pattern (for playback_test)
-        run: |
-          dir="$FIXTURES/mediamtx"
-          mkdir -p "$dir"
-          cd "$dir"
-          name="mediamtx_${MEDIAMTX_VERSION}_darwin_arm64.tar.gz"
-          base="https://github.com/bluenviron/mediamtx/releases/download/$MEDIAMTX_VERSION"
-          curl -fsSLO "$base/$name"
-          curl -fsSLO "$base/checksums.sha256"
-          grep -F " *$name" checksums.sha256 | shasum -a 256 -c -
-          tar xzf "$name" mediamtx
-          cat > loopback.yml <<'EOF'
-          logLevel: warn
-          rtspAddress: 127.0.0.1:18554
-          rtspTransports: [tcp]
-          rtmp: no
-          hls: no
-          webrtc: no
-          srt: no
-          moq: no
-          paths:
-            test:
-              source: publisher
-          EOF
-          nohup ./mediamtx loopback.yml > "$FIXTURES/mediamtx.log" 2>&1 &
-          for i in $(seq 30); do nc -z 127.0.0.1 18554 && break; sleep 1; done
-          nohup ffmpeg -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=320x240:rate=10 \
-            -an -c:v libx264 -preset ultrafast -tune zerolatency -g 10 \
-            -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:18554/test \
-            > "$FIXTURES/publisher.log" 2>&1 &
-          sleep 3
-          pgrep -f 'rtsp://127.0.0.1:18554/test' >/dev/null || { cat "$FIXTURES"/*.log; exit 1; }
+      - name: Start test fixtures
+        run: python3 -I ../.github/scripts/fixtures.py "$FIXTURES"
       # "expanded" prints each test's start and running count, which makes a
       # device-run failure easier to place than the default "github" format.
       - name: encrypted_store_test
@@ -168,7 +268,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fixture-logs
+          name: fixture-logs-macos
           path: |
             ${{ runner.temp }}/fixtures/*.log
             ${{ runner.temp }}/fixtures/crashes/

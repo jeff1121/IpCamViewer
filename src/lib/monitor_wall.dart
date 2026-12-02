@@ -8,14 +8,14 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'cameras.dart';
 import 'theme.dart';
 
-// GitHub's hosted macOS VMs have no accelerated OpenGL, and media_kit's
-// hardware texture path then crashes the app. CI builds the integration tests
-// with --dart-define=SOFTWARE_VIDEO=true; every other build keeps hardware
+// GitHub's hosted VMs have no GPU (on macOS, media_kit's hardware texture path
+// crashes the app). CI builds the integration tests with
+// --dart-define=SOFTWARE_VIDEO=true; every other build keeps hardware
 // rendering.
 const _softwareVideo = bool.fromEnvironment('SOFTWARE_VIDEO');
 
 /// A paged camera wall. Camera IDs must be stable and unique; names are
-/// user-facing labels, not addresses. Fullscreen belongs to the macOS window.
+/// user-facing labels, not addresses. Fullscreen belongs to the OS window.
 class MonitorWall extends StatefulWidget {
   const MonitorWall({
     required this.cameras,

@@ -15,25 +15,44 @@ class _MemorySecrets extends SecretStore {
   Future<void> delete(String key) async => values.remove(key);
 }
 
-// Runs inside the sandboxed macOS app bundle. Uses a temporary folder and an
-// in-memory key store: never the personal watchlist or the real Keychain.
+// Runs inside the built app (the sandboxed bundle on macOS). Uses a temporary
+// folder and an in-memory key store: never the personal watchlist or the real
+// OS credential store (see secret_store_test.dart for that).
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'the app bundle ships SQLCipher and keeps data in its container',
+    'the app ships SQLCipher and keeps data in the per-user data folder',
     () async {
       expect(sqlcipherVersion(), isNotNull);
-      final home = await userDataDirectory();
-      expect(home.path, contains('/Library/Containers/'));
-      expect(
-        home.path,
-        endsWith('/Library/Application Support/org.localviewer.ipCamViewer'),
-      );
+      final home = (await userDataDirectory()).path;
+      final env = Platform.environment;
+      if (Platform.isMacOS) {
+        expect(home, contains('/Library/Containers/'));
+        expect(
+          home,
+          endsWith('/Library/Application Support/org.localviewer.ipCamViewer'),
+        );
+      } else if (Platform.isWindows) {
+        expect(home, '${env['LOCALAPPDATA']}\\IPCamViewer');
+      } else if (Platform.isLinux) {
+        final xdg = env['XDG_DATA_HOME'] ?? '';
+        expect(
+          home,
+          xdg.startsWith('/')
+              ? '$xdg/ipcamviewer'
+              : '${env['HOME']}/.local/share/ipcamviewer',
+        );
+      } else {
+        fail('unsupported platform ${Platform.operatingSystem}');
+      }
+      // Never next to the executable, where every user would share it.
+      final install = File(Platform.resolvedExecutable).parent.path;
+      expect(home, isNot(startsWith(install)));
     },
   );
 
-  test('an encrypted watchlist round-trips inside the sandbox', () async {
+  test('an encrypted watchlist round-trips inside the app', () async {
     final dir = Directory.systemTemp.createTempSync('encrypted_store');
     addTearDown(() => dir.deleteSync(recursive: true));
     final secrets = _MemorySecrets();
