@@ -18,6 +18,6 @@ flutter pub get
 flutter run -d macos --release     # 或 -d windows、-d linux
 ```
 
-Linux 需要系統套件（Ubuntu／Debian）：建置用 `clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsecret-1-dev`；執行時需要 `libmpv2`、`libsecret-1-0`，以及已登入解鎖的金鑰圈服務（GNOME 的 gnome-keyring、KDE Wallet 等）。Windows 需要 Visual Studio 的「使用 C++ 的桌面開發」。
+Linux 需要系統套件（Ubuntu／Debian）：建置用 `clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsecret-1-dev`；執行時需要 `libmpv2`、`libsecret-1-0`、中文字型（如 `fonts-noto-cjk`，沒有時中文會顯示成方塊），以及已登入解鎖的金鑰圈服務（GNOME 的 gnome-keyring、KDE Wallet 等）。Windows 需要 Visual Studio 的「使用 C++ 的桌面開發」。
 
 Flutter 慣用的 `src/test` 與 `src/integration_test` 是指向 `tests/` 中實際測試的相對符號連結，只有一份測試原始碼。Windows 上 Git 預設把符號連結取出成純文字檔，需開啟 `core.symlinks`（及開發人員模式），或像 CI 一樣複製 `tests/unit`、`tests/integration_test`。

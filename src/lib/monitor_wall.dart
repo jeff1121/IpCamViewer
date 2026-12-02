@@ -8,10 +8,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'cameras.dart';
 import 'theme.dart';
 
-// GitHub's hosted VMs have no GPU (on macOS, media_kit's hardware texture path
-// crashes the app). CI builds the integration tests with
-// --dart-define=SOFTWARE_VIDEO=true; every other build keeps hardware
-// rendering.
+// GitHub's hosted macOS and Linux VMs have no GPU (on macOS, media_kit's
+// hardware texture path crashes the app). CI builds those integration tests
+// with --dart-define=SOFTWARE_VIDEO=true; every other build, including the
+// Windows tests (ANGLE works there), keeps hardware rendering.
 const _softwareVideo = bool.fromEnvironment('SOFTWARE_VIDEO');
 
 /// Whether an mpv log line means the stream cannot be opened or read.
