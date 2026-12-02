@@ -197,7 +197,7 @@ A tag with a suffix, such as `v0.2.0-beta.1`, becomes a pre-release. To rehearse
 - **Playback fixes**
   - Streams are no longer marked "cannot play" when the hardware video decoder is unavailable and mpv falls back to software decoding. This was seen on Windows.
   - Computers without a sound output device still play video.
-  - Linux: when no PipeWire server is running (a PulseAudio-only desktop, or no sound server at all), the app plays sound through PulseAudio or ALSA. Starting several cameras at once could otherwise freeze it, because of a hang inside libpipewire.
+  - Linux: when no PipeWire server is running (a PulseAudio-only desktop, or no sound server at all), the app no longer freezes while starting several cameras at once. libpipewire could hang when mpv tried PipeWire; the app now skips PipeWire in that case and plays sound through PulseAudio or ALSA.
 - **CI:** GitHub Actions builds and tests all three platforms on every pull request and uploads unsigned packages.
 
 **Known issues:**
