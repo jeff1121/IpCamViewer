@@ -14,6 +14,21 @@ import 'theme.dart';
 // rendering.
 const _softwareVideo = bool.fromEnvironment('SOFTWARE_VIDEO');
 
+/// Whether an mpv log line means the stream cannot be opened or read.
+///
+/// media_kit's `stream.error` also reports decoder messages: a failed
+/// hardware-decoder probe (after which mpv decodes in software, as on PCs
+/// without a usable GPU decoder) or a broken audio track. Those must not take
+/// the picture down; a video decoder that really fails is caught by the
+/// first-frame timeout instead.
+bool endsPlayback(PlayerLog log) =>
+    log.level == 'error' &&
+    switch (log.prefix) {
+      'file' || 'stream' || 'cplayer' => true,
+      'ffmpeg' => log.text.startsWith('tcp:'),
+      _ => false,
+    };
+
 /// A paged camera wall. Camera IDs must be stable and unique; names are
 /// user-facing labels, not addresses. Fullscreen belongs to the OS window.
 class MonitorWall extends StatefulWidget {
@@ -357,7 +372,9 @@ class _FeedState extends State<_Feed> {
         }),
       );
       _subscriptions.add(
-        player.stream.error.listen((_) => _fail(player, '無法播放串流')),
+        player.stream.log.listen((log) {
+          if (endsPlayback(log)) _fail(player, '無法播放串流');
+        }),
       );
       _subscriptions.add(
         player.stream.completed.listen((end) {
