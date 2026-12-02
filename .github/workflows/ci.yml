@@ -20,9 +20,12 @@ env:
 # Each OS gets one job: unit tests, integration tests in the real desktop app
 # against loopback-only fixtures (.github/scripts/fixtures.py: no LAN, no real
 # camera), then a release build that is started once and uploaded.
-# The macOS and Linux integration tests are built with SOFTWARE_VIDEO=true
-# because those hosted VMs have no usable GPU path (see
-# src/lib/monitor_wall.dart); Windows renders through ANGLE as in release.
+# The macOS integration tests are built with SOFTWARE_VIDEO=true because
+# media_kit's hardware texture path crashes on the GPU-less macOS VM (see
+# src/lib/monitor_wall.dart). Windows (ANGLE) and Linux (Mesa OpenGL on Xvfb)
+# render through the same path as a release build. The Linux media tests run
+# under a watchdog that prints native stacks if the app hangs: one early run
+# hung once, and that has not recurred in later runs.
 jobs:
   linux:
     name: Linux unit, integration and release build
@@ -60,36 +63,19 @@ jobs:
       - name: encrypted_store_test
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/encrypted_store_test.dart
+        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded integration_test/encrypted_store_test.dart
       - name: secret_store_test (real Secret Service)
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true --dart-define=REAL_SECRET_STORE=true integration_test/secret_store_test.dart
+        run: ../.github/scripts/with-keyring.sh flutter test -d linux --reporter expanded --dart-define=REAL_SECRET_STORE=true integration_test/secret_store_test.dart
       - name: focused_audio_test
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart
+        run: ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded integration_test/focused_audio_test.dart
       - name: playback_test
         if: ${{ !cancelled() }}
         timeout-minutes: 15
-        run: ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
-      - name: "Diagnostic: focused_audio_test 5 more times (hang check)"
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 30
-        run: |
-          for i in 1 2 3 4 5; do
-            echo "::group::run $i"
-            ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/focused_audio_test.dart || echo "::error::run $i failed"
-            echo "::endgroup::"
-          done
-      - name: "Diagnostic: media tests with the hardware (OpenGL) video path"
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 15
-        run: |
-          ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded integration_test/focused_audio_test.dart
-          ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded integration_test/playback_test.dart
+        run: ../.github/scripts/with-keyring.sh ../.github/scripts/stacks-on-hang.sh 300 flutter test -d linux --reporter expanded integration_test/playback_test.dart
       - name: Upload fixture logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
