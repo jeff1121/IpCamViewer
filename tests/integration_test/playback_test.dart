@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -6,7 +8,7 @@ import 'package:ip_cam_viewer/main.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-import 'media_kit_fresh_process.dart';
+import 'media_kit_support.dart';
 
 class _TemporaryList extends CameraStore {
   List<Camera> entries = [];
@@ -42,10 +44,15 @@ void main() {
       final controller = tester
           .widget<Video>(find.byType(Video).last)
           .controller;
-      await controller.waitUntilFirstFrameRendered.timeout(
-        const Duration(seconds: 15),
-      );
-      expect(controller.player.state.width, greaterThan(0));
+      traceMpv(controller.player, 'rtsp');
+      try {
+        await controller.waitUntilFirstFrameRendered.timeout(
+          const Duration(seconds: 15),
+        );
+      } on TimeoutException {
+        fail('No frame in 15 s (${describePlayer(controller.player)})');
+      }
+      await untilVideoSize(tester, controller.player);
     }
 
     await firstFrame();

@@ -162,6 +162,11 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: flutter test -d windows --reporter expanded --dart-define=SOFTWARE_VIDEO=true integration_test/playback_test.dart
+      - name: "Diagnostic: focused_audio_test with the hardware (ANGLE) video path"
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 15
+        run: flutter test -d windows --reporter expanded integration_test/focused_audio_test.dart
       - name: Upload fixture logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
