@@ -1,0 +1,98 @@
+name: Release
+
+# Pushing a tag vX.Y.Z builds and tests all three platforms with ci.yml, then
+# publishes a GitHub release with the packages and the vX.Y.Z notes from both
+# READMEs. A tag with a suffix (v0.2.0-beta.1) becomes a pre-release.
+# A pull request that changes this file runs everything except the publish
+# step, using the version in src/pubspec.yaml.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/scripts/release-notes.sh
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check version and release notes
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        name: Match the tag with the app version
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          app=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' src/pubspec.yaml)
+          if [ "$EVENT" = push ]; then
+            tag=$REF_NAME
+            # The app's version (shown in the About box and file properties)
+            # must be the one being released; a suffix only marks pre-releases.
+            if [ "$tag" != "v$app" ] && [ "${tag#"v$app-"}" = "$tag" ]; then
+              echo "::error::Tag $tag does not match version $app in src/pubspec.yaml"
+              exit 1
+            fi
+          else
+            tag=v$app
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+          echo "Releasing $tag (app version $app)"
+      - name: Release notes in both READMEs
+        run: .github/scripts/release-notes.sh "${{ steps.version.outputs.version }}"
+
+  build:
+    name: Build and test
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: ${{ github.event_name == 'push' && 'Publish the GitHub release' || 'Check the release assets (dry run)' }}
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ci.yml uploads each package as a single file (archive: false);
+      # skip-decompress keeps the .zip packages as they are.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: IPCamViewer-*
+          merge-multiple: true
+          skip-decompress: true
+          path: ${{ runner.temp }}/packages
+      - name: Check the packages and write checksums
+        working-directory: ${{ runner.temp }}/packages
+        run: |
+          ls -l
+          unzip -tq IPCamViewer-macos.zip
+          unzip -l IPCamViewer-macos.zip | grep -q 'IPCam Viewer.app/Contents/MacOS/'
+          unzip -tq IPCamViewer-windows-x64.zip
+          unzip -l IPCamViewer-windows-x64.zip | grep -q 'ip_cam_viewer.exe'
+          tar -tzf IPCamViewer-linux-x64.tar.gz | grep -qx 'IPCamViewer/ip_cam_viewer'
+          sha256sum IPCamViewer-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Release notes
+        run: |
+          .github/scripts/release-notes.sh "${{ needs.check.outputs.version }}" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          flags=()
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" --verify-tag "${flags[@]}" \
+            --title "IPCam Viewer $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
+            "$RUNNER_TEMP"/packages/IPCamViewer-* "$RUNNER_TEMP/packages/SHA256SUMS.txt"

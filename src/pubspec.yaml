@@ -1,5 +1,5 @@
 name: ip_cam_viewer
-description: "A new Flutter project."
+description: "Local-network IP camera viewer for macOS, Windows and Linux (ONVIF discovery, RTSP monitor wall)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 0.1.0+1
 
 environment:
   sdk: ^3.13.0
@@ -42,6 +42,8 @@ dependencies:
   crypto: ^3.0.8
   sqlite3: ^3.9.2
   path_provider: ^2.1.6
+  media_kit_libs_windows_video: ^1.0.11
+  media_kit_libs_linux: ^1.2.1
 
 dev_dependencies:
   flutter_test:

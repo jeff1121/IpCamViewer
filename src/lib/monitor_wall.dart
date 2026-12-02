@@ -8,14 +8,29 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'cameras.dart';
 import 'theme.dart';
 
-// GitHub's hosted macOS VMs have no accelerated OpenGL, and media_kit's
-// hardware texture path then crashes the app. CI builds the integration tests
-// with --dart-define=SOFTWARE_VIDEO=true; every other build keeps hardware
-// rendering.
+// On GitHub's GPU-less macOS VM, media_kit's hardware texture path crashes
+// the app, so CI builds the macOS integration tests with
+// --dart-define=SOFTWARE_VIDEO=true. Every other build, including the Windows
+// and Linux tests, keeps hardware rendering.
 const _softwareVideo = bool.fromEnvironment('SOFTWARE_VIDEO');
 
+/// Whether an mpv log line means the stream cannot be opened or read.
+///
+/// media_kit's `stream.error` also reports decoder messages: a failed
+/// hardware-decoder probe (after which mpv decodes in software, as on PCs
+/// without a usable GPU decoder) or a broken audio track. Those must not take
+/// the picture down; a video decoder that really fails is caught by the
+/// first-frame timeout instead.
+bool endsPlayback(PlayerLog log) =>
+    log.level == 'error' &&
+    switch (log.prefix) {
+      'file' || 'stream' || 'cplayer' => true,
+      'ffmpeg' => log.text.startsWith('tcp:'),
+      _ => false,
+    };
+
 /// A paged camera wall. Camera IDs must be stable and unique; names are
-/// user-facing labels, not addresses. Fullscreen belongs to the macOS window.
+/// user-facing labels, not addresses. Fullscreen belongs to the OS window.
 class MonitorWall extends StatefulWidget {
   const MonitorWall({
     required this.cameras,
@@ -357,7 +372,9 @@ class _FeedState extends State<_Feed> {
         }),
       );
       _subscriptions.add(
-        player.stream.error.listen((_) => _fail(player, '無法播放串流')),
+        player.stream.log.listen((log) {
+          if (endsPlayback(log)) _fail(player, '無法播放串流');
+        }),
       );
       _subscriptions.add(
         player.stream.completed.listen((end) {
@@ -379,6 +396,12 @@ class _FeedState extends State<_Feed> {
 
   Future<void> _open(Player player, VideoController video, Uri uri) async {
     try {
+      // Without a usable sound device (a PC with no speakers, a hosted CI
+      // VM) mpv reports an error that would take the picture down with it;
+      // play the video silently instead.
+      if (player.platform case final NativePlayer native) {
+        await native.setProperty('audio-fallback-to-null', 'yes');
+      }
       // open() returning does not mean a network camera has delivered video.
       await Future.wait([
         video.waitUntilFirstFrameRendered,

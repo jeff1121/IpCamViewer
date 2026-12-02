@@ -89,8 +89,10 @@ String? sqlcipherVersion() {
   }
 }
 
-/// OS credential store for the current user: macOS Keychain, Windows DPAPI,
-/// Linux Secret Service.
+/// OS credential store for the current user. macOS: the login Keychain.
+/// Windows: a JSON file in the app support folder encrypted with DPAPI for
+/// the current user. Linux: one Secret Service item labelled with the GTK
+/// application ID.
 class SecretStore {
   const SecretStore();
   static const _storage = FlutterSecureStorage(
@@ -239,7 +241,7 @@ class CameraStore {
     ].join();
     await secrets.write(databaseKey, key);
     if (await secrets.read(databaseKey) != key) {
-      throw const StoreException('無法把加密金鑰存入系統鑰匙圈。');
+      throw const StoreException('無法把加密金鑰存入系統憑證庫。');
     }
     return key;
   }

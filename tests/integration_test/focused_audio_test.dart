@@ -7,6 +7,8 @@ import 'package:ip_cam_viewer/theme.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'media_kit_support.dart';
+
 // Local synthetic H.264 fixtures: audio.mp4 has a silent AAC track;
 // video.mp4 has no audio track. Setup: docs/verification.md.
 final audio = Uri.parse('http://127.0.0.1:18555/audio.mp4');
@@ -15,17 +17,23 @@ final video = Uri.parse('http://127.0.0.1:18555/video.mp4');
 Future<void> until(
   WidgetTester tester,
   bool Function() done,
-  String reason,
-) async {
+  String reason, {
+  Player? player,
+}) async {
   final clock = Stopwatch()..start();
   while (!done() && clock.elapsed < const Duration(seconds: 8)) {
     await tester.pump(const Duration(milliseconds: 50));
   }
-  expect(done(), isTrue, reason: reason);
+  expect(
+    done(),
+    isTrue,
+    reason: player == null ? reason : '$reason (${describePlayer(player)})',
+  );
 }
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  forgetStaleMediaKitHandles();
   testWidgets('explicit focus enables just that feed; returning silences it', (
     tester,
   ) async {
@@ -50,6 +58,7 @@ void main() {
     Player firstPlayer() =>
         tester.widget<Video>(find.byType(Video).first).controller.player;
     final p = firstPlayer();
+    traceMpv(p, 'A');
     // Stored URLs carry no login; the wall joins it only for the player.
     expect(cameras.first.main.userInfo, isEmpty);
     await until(
@@ -65,6 +74,7 @@ void main() {
       tester,
       () => p.state.width != null && p.state.volume == 0,
       'The default one-tile wall starts silent',
+      player: p,
     );
     await tester.tap(find.text('9 格'));
     await tester.pump();
@@ -115,7 +125,7 @@ void main() {
       'The video-only stream is labelled, not treated as offline',
     );
     expect(firstPlayer().state.volume, 0);
-    expect(firstPlayer().state.width, greaterThan(0));
+    await untilVideoSize(tester, firstPlayer());
     await tester.tap(find.text('主串流'));
     await tester.pump();
     await until(
@@ -146,11 +156,13 @@ void main() {
         .widget<Video>(find.byType(Video))
         .controller
         .player;
+    traceMpv(wallPlayer, 'wall');
     await tester.tap(find.bySemanticsLabel('放大攝影機畫面：A'));
     await until(
       tester,
       () => wallPlayer.state.volume > 0,
       'Wall is audible before the dialog',
+      player: wallPlayer,
     );
     final dialog = showDialog<void>(
       context: tester.element(find.byType(MonitorWall)),
@@ -162,6 +174,7 @@ void main() {
         .widget<Video>(find.byType(Video).last)
         .controller
         .player;
+    traceMpv(previewPlayer, 'preview');
     await tester.tap(
       find.byWidgetPredicate(
         (w) => w is Semantics && w.properties.label == '放大攝影機畫面：預覽',
